@@ -1,0 +1,44 @@
+{
+  "summary": "Iteration 7: the Find Veterinarian / OSM geocoding fix. The original bug is fixed. Backend: 12/12 tests in tests/test_vet_search.py pass. 560038 returns 200 with the label 'Indiranagar, Bangalore, Karnataka', a center near 12.98/77.64 and 15 real OSM vets sorted by distance. 'Indiranagar, Bengaluru', 'Bengaluru, Karnataka', a full address, Mysuru, 'Ladakh, Leh' and lat/lon all return 200. 12345 / 1 / 012345 / 5600381 / {} return 400 invalid_input. 999999 and gibberish return 404 location_not_found. Every result has a Google Maps dir directions_url and rating null. Phone is present only when OSM has it (1 of 15 for 560038). UI: the 560038 search shows the searching state, then vet-results-list with 15 cards, and the label reads 'Showing results near Indiranagar, Bangalore, Karnataka'. Directions links open Google Maps in a new tab. There is exactly 1 vet-call (tel:+918884884054), only on the card that has a phone. Searching again with 'Bengaluru, Karnataka' works (14 cards). The OSM map iframe renders correctly (not blank). Error states: 12345 shows 'Check the location' with no retry button. Gibberish and 999999 show 'Location not found' with no retry. An aborted request shows 'Connection problem' with a retry button, and retry works after the network is restored. A mocked 503 geocoding JSON shows 'Location service unavailable'. vet-error-code holds the correct code each time. With geolocation denied, the denied alert appears and the manual PIN search still works. A mocked empty 200 shows vet-empty-state with the label. Regression: home, nutrition and breed recognition load. The header testids and language button are unchanged. No JS page errors.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/veterinarians/search (5xx errors via ingress)", "issue": "The public ingress (Cloudflare) replaces the backend's 502 JSON body with an HTML page. Verified: lat=999 gives a 502 with content-type text/html. A 503 geocoding_unavailable is probably replaced the same way. The frontend then has no detail.code and falls back to 'vet_search_unavailable'. So a real geocoding outage would show 'Veterinary search unavailable' instead of 'Location service unavailable', and the server message is lost. Fix: use status codes the proxy will not rewrite (e.g. 424/409, or 200 with an error field), or have the frontend map the HTTP status (503→geocoding_unavailable, 502→vet_search_unavailable) when the body is not JSON."},
+      {"endpoint": "POST /api/veterinarians/search", "issue": "All 4 Overpass mirrors fail from this cluster: overpass-api.de / kumi / private.coffee give 'All connection attempts failed', and mail.ru gives 504. So every search waits the full 14s cap, partial_source is always true, and results come only from Nominatim amenity=veterinary (Mysuru returns 1, Leh returns 1). This is environmental, but the latency and the permanent 'one map data source did not respond' notice affect every user."},
+      {"endpoint": "POST /api/veterinarians/search", "issue": "lat/lon are not range-validated. lat=999 goes to the providers and returns a 502 vet_search_unavailable (Nominatim 400) after 14s. It should return 400 invalid_input right away (lat -90..90, lon -180..180)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Veterinarians location-card", "issue": "After a successful manual search (no GPS), the card says 'Location permission granted' because the code checks `center ? t.vet.granted`. This is shown even right after the user denied geolocation. A 'Refresh location' button also appears, and it triggers GPS. Both should depend on the source being GPS, not just on center being set.", "selector": ".location-card strong, [data-testid=refresh-location-button]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [
+      {"flow": "Geocoding outage", "issue": "Same root cause as the backend minor issue: when the proxy turns the 5xx body into HTML, the title is mislabelled.", "affected_selectors": ["[data-testid=vet-error-code]", "[data-testid=vet-failure-state]"]}
+    ],
+    "design_issues": [
+      {"screen": "Veterinarians failure state", "issues": ["The same error message shows twice: in the left alert (vet-search-error) and in the right failure state. Consider keeping only one.", "After a failure, an older map center can stay visible on the left while the right panel shows an error (center is not cleared)."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_vet_search.py", "/app/test_reports/pytest/pytest_results_iteration7.xml"],
+  "action_items": [
+    "Make the error codes survive the ingress. Avoid 502/503 bodies being replaced, or map the HTTP status to an error code in the frontend when the body is not JSON.",
+    "Location card: show 'granted' / Refresh only when the result came from GPS (track the source in state).",
+    "Validate lat/lon ranges and return 400 invalid_input.",
+    "Optional: Overpass is unreachable from the cluster. Consider skipping/short-circuiting it (a lower timeout) so searches do not always take ~14s, and consider whether the partial notice should always show."
+  ],
+  "critical_code_review_comments": [
+    "search() has no request cancellation or sequence guard. A slow earlier search (~15s) can overwrite the results of a newer one if the user searches twice quickly.",
+    "In the merge, `website` does not fall back to prev, unlike address/phone/hours. A Nominatim duplicate can wipe a website that came from Overpass.",
+    "geocode non-PIN path: if Nominatim errors and Open-Meteo returns no match, the result is 404 location_not_found rather than 503. This is acceptable, but a partial outage can still look like 'not found'.",
+    "Nominatim usage policy is 1 req/s. The parallel geocode plus vet calls per search can get 403/429 under load. Consider caching geocode results.",
+    "App.js is ~1290 lines. Split Veterinarians/VetCard into their own module."
+  ],
+  "updated_files": ["/app/backend/tests/test_vet_search.py"],
+  "success_rate": {"backend": "100% (12/12)", "frontend": "95% (all requested flows pass; 1 misleading-label bug)"},
+  "test_credentials": "Not needed (public pages).",
+  "seed_data_creation": "None (stateless endpoint).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: export REACT_APP_BACKEND_URL=...; cd /app/backend && pytest tests/test_vet_search.py (about 75s; each search takes ~14s because Overpass is unreachable). Cloudflare rewrites 502 bodies to HTML; check with curl -d '{\"lat\":999,\"lon\":77}'. Error-state UI is best tested with page.route mocks.",
+  "rca of the issue": "The original bug is resolved. The remaining risk is that the 5xx error bodies are rewritten by the ingress, so the frontend cannot tell a geocoding outage apart from a vet search outage."
+}

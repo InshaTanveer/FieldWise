@@ -1,0 +1,37 @@
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600&family=Noto+Sans+Kannada:wght@400;500;600&display=swap');
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --ink: #0b2418;
+  --ink-2: #1f3a2c;
+  --muted: #5d7267;
+  --line: #e6ede7;
+  --paper: #fbfdfa;
+  --paper-2: #f1f7f1;
+  --card: #ffffff;
+  --green: #0F5C35;
+  --green-dark: #0a4527;
+  --green-2: #126B3F;
+  --green-soft: #EAF7E8;
+  --green-soft-2: #d8ecdb;
+  --green-accent: #6db07f;
+  --glow: rgba(160, 213, 173, 0.55);
+  --shadow-soft: 0 10px 30px rgba(15, 92, 53, 0.06);
+  --shadow-hover: 0 18px 38px rgba(15, 92, 53, 0.12);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: 'Plus Jakarta Sans', 'Manrope', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button, a { -webkit-tap-highlight-color: transparent; }
+a { color: inherit; text-decoration: none; }
+h1, h2, h3, h4 { font-family: 'Manrope', 'Plus Jakarta Sans', system-ui, sans-serif; font-weight: 700; letter-spacing: -0.6px; }

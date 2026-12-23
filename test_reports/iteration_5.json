@@ -1,0 +1,47 @@
+{
+  "summary": "Iteration 5 – rewritten personalised Nutrition feature. Backend: 16/16 new pytest tests pass (tests/test_nutrition_plan.py). The 4 requested examples give clearly different reports (concentrate Gir 8L 3.7–4.7 kg, Murrah 8L 4.7–6 kg, Sahiwal 8-month male 1–1.5 kg, Murrah late-pregnant 2.5–3.5 kg; water 47–66 / 59–85 / 15–18 / 37–59 L). Changing breed, age (6 distinct life stages), weight, pregnancy stage, lactation and milk all change the output correctly. Male requests return null pregnancy/lactation/milk plus a warning. Only animal+breed gives quantities_available=false with missing_info. Weight >1500 returns 422, unknown breed or wrong breed/type pair returns 404. Frontend: all form testids are present, and the conditional fields are correct (pregnancy/lactation show only for a Female with no age or age >=15 months; stage shows only when Pregnant; milk shows only when Lactating; male note shows for Male). All 4 examples run in the UI with the correct profile dd rows, all 10 sections, breed notes, why, disclaimer (exact text) and the stale note after editing. The deep link preselects Murrah. HI/KN switch the form labels and section headings. Regression: home, breed recognition and vet finder pages load with no JS errors. Found 2 functional bugs: the form loses animal/breed on refresh, and the error banner stays after a successful resubmit. Also some minor issues.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/nutrition/plan", "issue": "age_unit is not validated. Any value other than 'years' (e.g. 'decades') is silently treated as months, so age 4 + 'decades' becomes a 4-month calf. Add Literal['years','months'] to NutritionRequest."},
+      {"endpoint": "POST /api/nutrition/plan", "issue": "milk_litres range validation runs before the male/not-lactating check. A Male with milk_litres=100 gets 422 even though milk is ignored. The UI never sends this, so it only affects API clients."},
+      {"endpoint": "POST /api/nutrition/plan", "issue": "The weight sanity warning is only applied to adult/older stages. A 4-month calf at 380 kg gets no warning."},
+      {"endpoint": "nutrition.py why[] lactation line", "issue": "It always divides milk by 2.5 for cattle ('adds about 3.2 kg'), but the actual calculation uses per_l=3.0 for cattle with fat <4.5% (generic cattle profile). The explanation can disagree with the table."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Nutrition persistence (fw_nutrition_form)", "issue": "Only `details` is saved, not `animal`/`breed`. Repro: generate a report for Buffalo/Murrah 5y F 500kg Lactating 8L, then refresh. The page auto-regenerates as 'Gir — nutrition guide' (Cattle) using Murrah's details, which is the wrong report with no indication. Fix: save animal and breed in localStorage and restore them (URL params should take priority).", "selector": "[data-testid=nutrition-result-title]", "priority": "HIGH"},
+      {"component": "Nutrition submit error state", "issue": "After a 422 (e.g. weight 2000), fixing the value and resubmitting renders the report, but the red 'Please enter a body weight between 10 and 1500 kg.' banner stays. submit() never calls setLoadError('') on start or success.", "selector": "[data-testid=nutrition-load-error]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [
+      {"flow": "Hidden pregnancy/lactation values", "issue": "If a Female's pregnancy/lactation is set and age is then changed to <15 months, the fields are hidden but buildPayload still sends them. The report shows a confusing warning 'Pregnancy/lactation details were ignored because the animal is too young to breed' for fields the user can no longer see. Fix: in buildPayload, only send them when canBreed is true, or clear them when canBreed becomes false.", "affected_selectors": ["nutrition-warnings", "nutrition-pregnancy-select"]}
+    ],
+    "design_issues": [
+      {"screen": "Nutrition (Kannada)", "issues": ["Kannada text in labels/headings looks fragmented and spaced out, probably because letter-spacing/uppercase styling (panel-kicker, dt labels) is applied to Indic script and Manrope has no Kannada glyphs. Set letter-spacing:0 and a Noto Sans Kannada/Devanagari fallback for :lang(kn)/:lang(hi)."]},
+      {"screen": "Nutrition result", "issues": ["The result card is nested inside another bordered panel (double border/padding). Minor visual redundancy.", "The validation error appears under the breed select, far from the weight field that caused it, and the result panel resets to the empty state."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_nutrition_plan.py", "/app/test_reports/pytest/pytest_results_iteration5.xml"],
+  "action_items": [
+    "HIGH: Persist animal_type and breed in fw_nutrition_form and restore them on load (URL query params take priority), so a refresh regenerates the same animal's report.",
+    "MEDIUM: Clear loadError at the start of submit() and on success.",
+    "In buildPayload, send pregnancy/lactation/milk only when the female can breed (age >=15 months or unknown), or reset them when the fields hide.",
+    "Validate age_unit as Literal['years','months'] in the backend. Optionally skip the milk_litres range check when milk is not applicable.",
+    "Make the 'why' lactation explanation use the same per-litre ratio as the calculation.",
+    "Fix Indic script rendering (letter-spacing/font fallback) for Kannada/Hindi."
+  ],
+  "critical_code_review_comments": [
+    "App.js is now 1274 lines, well above the 700-line guideline. Move Nutrition/AnimalDetailsForm/NutritionResult into their own module.",
+    "Nutrition: the auto-submit useEffect depends on [selected] and calls a non-memoised submit with eslint disabled. It works, but it is fragile.",
+    "nutrition.py line 186: the nested conditional expression for per_l is hard to read. Use a small lookup."
+  ],
+  "updated_files": ["/app/backend/tests/test_nutrition_plan.py"],
+  "success_rate": {"backend": "100% (16/16)", "frontend": "~85% (all requested flows render correctly; refresh persistence restores the wrong animal/breed; stale error banner)"},
+  "test_credentials": "Not needed (public pages). Admin token fieldwise-admin-2026 unused.",
+  "seed_data_creation": "None. Nutrition plan is stateless; no DB writes.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run pytest tests/test_nutrition_plan.py (16 tests). Retest: (1) Buffalo/Murrah report -> refresh -> should still be Murrah; (2) weight 2000 -> 422 banner -> fix to 450 -> banner should disappear; (3) Female, Pregnant, then age 8 months -> no 'too young' warning expected after fix.",
+  "rca of the issue": "Refresh bug: Nutrition() saves only {details, submitted}. On reload, animal defaults to Cattle (no URL param) and breed is set to the first Cattle breed (Gir) in the /breeds effect. The auto-submit effect then fires for Gir with the saved details. Stale error: setLoadError is only called with a value in catch and cleared on breed change. Nothing clears it on a successful submit."
+}

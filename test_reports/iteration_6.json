@@ -1,0 +1,33 @@
+{
+  "summary": "Iteration 6 – retest of the iteration-5 Nutrition fixes. All 7 requested items pass. Backend: 21/21 tests in tests/test_nutrition_plan.py pass (16 existing plus 5 new). New tests cover: age_unit 'decades' -> 422; Male with milk_litres=100 -> 200 with milk/lactation null; 4-month calf at 380 kg -> 'unusually high for a calf' warning; Gir 8L 'why' line says 2.7–3.2 kg, which matches the concentrate row 3.7–4.7 (base 1.0–1.5 plus the delta); young female with Not applicable -> no 'too young' warning. Frontend: (1) After a Buffalo/Murrah 5y F 500kg Lactating 8L report, a refresh restores Buffalo + Murrah and regenerates 'Murrah — nutrition guide'. /nutrition?animal=Cattle&breed=Sahiwal overrides the saved Murrah. (2) Weight 2000 shows nutrition-plan-error directly above the submit button. Fixing to 500 and resubmitting removes the banner and shows the report. (3) Female + Pregnant + Lactating, then age changed to 8 months: the fields hide, the payload sends 'Not applicable' / null milk, and there is no 'too young' text in the report. (4) html lang changes to hi/kn. Kicker and dt labels have letter-spacing normal and text-transform none, the Noto font fallback is in the font stack, and the screenshots show clean, unfragmented Devanagari/Kannada. (5) The result card inside the panel has border 0 and padding 0, so there is no longer a double border. (6) The 4 examples in the UI give 4 distinct reports (concentrate 3.7–4.7 / 4.7–6 / 1–1.5 / 2.5–3.5 kg; water 47–66 / 59–85 / 15–18 / 37–59 L). No JS page errors.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/nutrition/plan", "issue": "The milk range check (0–80) still runs for a Female marked Lactating who is under 15 months, even though build_plan ignores milk for her. Edge case for API clients only; the UI never sends it."},
+      {"endpoint": "POST /api/veterinarians/search (not in scope)", "issue": "test_public_api.py vet search tests fail (2) because third-party OSM services are failing: Nominatim 403, Overpass timeouts/504, Photon connection failed. This is environmental, not related to the nutrition changes."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Nutrition (Hindi/Kannada)", "issues": ["Backend-generated report content (profile values like 'Female', 'Growing animal (6–12 months)', the quantity table, sections and why) stays in English while labels are translated. This is acceptable if intended; otherwise localise it."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_nutrition_plan.py", "/app/test_reports/pytest/pytest_results_iteration6.xml"],
+  "action_items": [
+    "Optional: skip the milk_litres range validation when the female is too young to breed (mirror can_breed in server.py).",
+    "Optional: the vet search depends on public OSM endpoints that are currently failing (403/504). Consider a User-Agent header for Nominatim and a fallback."
+  ],
+  "critical_code_review_comments": [
+    "App.js is 1280 lines. Split Nutrition/AnimalDetailsForm/NutritionResult into separate modules.",
+    "The Nutrition auto-submit effect is still keyed on [selected] with exhaustive-deps disabled. It works, but it is fragile."
+  ],
+  "updated_files": ["/app/backend/tests/test_nutrition_plan.py"],
+  "success_rate": {"backend": "100% (21/21 nutrition tests)", "frontend": "100% (all 7 retest items pass)"},
+  "test_credentials": "Not needed (public pages).",
+  "seed_data_creation": "None. The nutrition plan is stateless.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run with REACT_APP_BACKEND_URL exported: pytest tests/test_nutrition_plan.py (21 tests). The iteration-5 fixes are verified. Vet search failures in test_public_api.py are due to external OSM outages."
+}

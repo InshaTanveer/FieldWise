@@ -1,0 +1,37 @@
+{
+  "summary": "Iteration 4 (multi-file recognition + hero carousel + About + Manrope fonts). Backend 11/12 pytest pass (same known intermittent Cloudflare 502 on vet query variant, coordinates variant passes). Frontend: hero-pill shows 'For Healthier Livestock' in EN, and correctly translates to 'स्वस्थ पशुओं के लिए' (HI) and 'ಆರೋಗ್ಯಕರ ಜಾನುವಾರುಗಳಿಗಾಗಿ' (KN). hero-carousel has exactly 5 slides and 5 hero-dot buttons; clicking dot 3 activates slide 3. about-image renders unsplash cattle imagery below hero. Breed Recognition: input has multiple attr and accept includes image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm; uploading 2 invalid .txt files triggers inline recognition-error with 'Unsupported file type'; uploading 2 valid JPEGs renders 2 media-tile-<id> with per-tile media-remove-<id>; add-more-button preserves existing selections (2 -> 3 tiles after picking 1 more); Recognize triggers exactly 2 POST /api/recognize calls, and 2 recognition-item-<id> cards appear with item-status-<id> pill transitioning from processing to terminal ('No supported breed match' for our 1x1 JPEG). Nutrition deep-link /nutrition?animal=Buffalo&breed=Murrah preselects Buffalo + Murrah and renders 'Murrah — nutrition guide' with green/dry fodder sections. Admin sign-in with fieldwise-admin-2026 shows 12 breed rows with Add breed / edit / delete controls. Vet search regression not re-run in UI due to same 502 ingress risk; the coordinate-variant backend test passes and the query-variant is a known-flaky Cloudflare timeout carried over from iteration 3.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/veterinarians/search (query variant)", "issue": "Same intermittent 502 as iteration 3 when Nominatim+Overpass fallback exceeds Cloudflare ingress ~60s. Coordinate variant reliably returns 200."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Home hero carousel", "issues": ["Slide 5 (photo-1518186285589-2f7649de83e0) renders a small goat rather than cattle or buffalo, which is off-brand for a cattle/buffalo app. Consider replacing that unsplash URL with a genuine cattle/buffalo photo (e.g. reuse one of the buffalo breed images already in the seed catalog)."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_public_api.py",
+    "/app/test_reports/pytest/pytest_results_iteration4.xml"
+  ],
+  "action_items": [
+    "Replace hero carousel slide 5 unsplash image (currently a goat) with an actual cattle/buffalo photo.",
+    "Optional: cache geocode results / parallelise Overpass mirrors so query-variant vet search finishes < 45s (Cloudflare ingress limit). Carried over from iteration 3."
+  ],
+  "critical_code_review_comments": [
+    "App.js is 1170 lines — consider splitting into modules (Home, BreedRecognition, RecognitionItem, HeroCarousel, Nutrition, VetSearch, Admin) for maintainability; well over the 700-line guideline.",
+    "server.py: update_breed still allows renaming a breed to another existing breed's name (only add_breed checks uniqueness); this silently permits duplicates on PUT.",
+    "server.py /api/recognize passes both a system_message and a text prompt with the same content — the prompt is duplicated to the LLM. Minor waste; consider passing an empty user text and letting system_message drive."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "92% (11/12; intermittent ingress timeout)", "frontend": "100% of requested new flows"},
+  "test_credentials": "Admin token: fieldwise-admin-2026 (X-Admin-Token header)",
+  "seed_data_creation": "None; used /tmp/{a,b}.jpg (1x1 valid JPEG) and /tmp/{x,y}.txt for negative case.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "All new phase features (hero pill i18n, 5-image carousel with dots, About section, multi-file recognition with add-more/remove/per-item statuses, unsupported-file inline error) work end-to-end against the public URL. Font swap to Manrope/Plus Jakarta Sans is visible in screenshots. Only lingering item is the pre-existing intermittent Cloudflare 502 on vet query-variant search (RCA in iteration 3) and a slightly off-brand goat image on hero slide 5.",
+  "rca of the issue": "Hero slide 5 uses unsplash photo-1518186285589-2f7649de83e0 which renders a goat, not cattle/buffalo — likely picked by keyword search when the slide list was populated. Fix: swap to a validated cattle image URL (e.g. photo-1560884498-1c1a3a1cff67 or photo-1594768816441-1dc116c1d3a6 already used for cattle breeds)."
+}
